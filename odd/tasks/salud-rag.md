@@ -107,12 +107,23 @@ from 2026-10-01.
     accepts either the parser's `Topic` dataclass or a Delta row mapping.
     Evidence: test-first (51 passed, ruff clean); real fixture output
     2238 -> 1 chunk (88 words), 1882 -> 2 chunks (130 + 43).
-  - [ ] 6b. Notebook `notebooks/03_chunk_medlineplus.py` writes
+  - [x] 6b. Notebook `notebooks/03_chunk_medlineplus.py` writes
     `workspace.salud_rag.medlineplus_chunks` with pre-write validation (unique
     chunk ids, no empty text, word budget respected, first and last summary
     word preserved per topic) and a table comment. Logic verified against real
-    parsed topics outside Spark; the Spark run is pending.
-  - [ ] 6c. Run the notebook in Databricks (Andres) and record row counts.
+    parsed topics outside Spark before the Spark run.
+  - [x] 6c. Run the notebook in Databricks (Andres); record row counts.
+    Evidence: serverless run on the 2026-10-02 table produced 3,935 chunks from
+    1,013 Spanish topics; 122 topics gave a single chunk and the largest topic
+    gave 12. Validation passed for all 3,935 rows (unique `chunk_id`, no empty
+    text, no chunk over the 130-word budget, first and last summary word
+    preserved per topic). The counts are consistent with the chunker: 12 chunks
+    implies at most 1,340 words, matching the 8,201-character maximum summary
+    recorded in task 5.
+    **Correction to an earlier estimate:** the plan expected roughly 1,200-1,500
+    chunks, assuming ~200-word summaries. The real corpus is long-tailed (median
+    ~200 words, mean ~450), so 3.9 chunks per topic is correct, not inflation.
+    This raises the embedding workload for task 7 to 3,935 rows.
 - [ ] **7. Embeddings and vector index** — query returns relevant chunks.
 - [ ] **8. Minimal RAG pipeline** — retrieve, generate with citation; 10 test
   questions answered and reviewed by hand.
@@ -157,7 +168,8 @@ from 2026-10-01.
 | 5b | `30deddb` (`feat/medlineplus-parse`) | Delta notebook; same review |
 | 5a–5b fix | `b3a3a75` (`feat/medlineplus-parse`) | Review warnings fixed; 31 passed, ruff clean, notebook compiles (not run in Spark yet); RDD review `review-7be8345a16320dfe` approved (reliability lens), 2 non-blocking findings below |
 | 6a | uncommitted | Chunker `src/salud_rag/ingest/chunking.py`; 51 passed, ruff and format clean |
-| 6b | uncommitted | Notebook 03; logic verified on real parsed topics, Spark run pending |
+| 6b | `beae952` (`feat/medlineplus-chunk`) | Notebook 03; logic verified before the Spark run |
+| 6c | `beae952` (`feat/medlineplus-chunk`) | Serverless run: 3,935 chunks from 1,013 Spanish topics (122 single-chunk topics, max 12); validation passed. `DESCRIBE HISTORY` not yet captured. Commit is 515 authored lines, above the ~400-line slice. |
 
 ## Follow-ups
 
