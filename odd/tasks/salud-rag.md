@@ -96,8 +96,53 @@ from 2026-10-01.
     stored-count assertion all passed; the table preview showed Spanish rows
     with MedlinePlus URLs. `DESCRIBE HISTORY` reported latest Delta version 3
     (each run commits the overwrite and the table comment as separate versions).
-- [ ] **6. Chunking v1 (fixed size)** — versioned chunk table in Delta.
+- [x] **6. Chunking v1 (fixed size)** — versioned chunk table in Delta.
+  Strategy `v1-fixed-words`: 130-word windows with 20 words of overlap over the
+  parser's `summary_text`, Spanish topics only (the retrieval language). Every
+  chunk carries its topic metadata, topic-level lineage, license, and
+  attribution, plus `chunk_version` and `chunk_id` (deterministic SHA-256 of
+  version, topic, and index).
+  - [x] 6a. Chunker in `src/salud_rag/ingest/chunking.py` (stdlib only):
+    `chunk_text` splits on whitespace after collapsing blanks, `chunk_topic`
+    accepts either the parser's `Topic` dataclass or a Delta row mapping.
+    Evidence: test-first (51 passed, ruff clean); real fixture output
+    2238 -> 1 chunk (88 words), 1882 -> 2 chunks (130 + 43).
+  - [x] 6b. Notebook `notebooks/03_chunk_medlineplus.py` writes
+    `workspace.salud_rag.medlineplus_chunks` with pre-write validation (unique
+    chunk ids, no empty text, word budget respected, first and last summary
+    word preserved per topic) and a table comment. Logic verified against real
+    parsed topics outside Spark before the Spark run.
+  - [x] 6c. Run the notebook in Databricks (Andres); record row counts.
+    Evidence: serverless run on the 2026-10-02 table produced 3,935 chunks from
+    1,013 Spanish topics; 122 topics gave a single chunk and the largest topic
+    gave 12. Validation passed for all 3,935 rows (unique `chunk_id`, no empty
+    text, no chunk over the 130-word budget, first and last summary word
+    preserved per topic). The counts are consistent with the chunker: 12 chunks
+    implies at most 1,340 words, matching the 8,201-character maximum summary
+    recorded in task 5. Delta history shows version 0
+    (`CREATE OR REPLACE TABLE AS SELECT`) and version 1 (`SET TBLPROPERTIES`),
+    which carries the table comment.
+    **Correction to an earlier estimate:** the plan expected roughly 1,200-1,500
+    chunks, assuming ~200-word summaries. The real corpus is long-tailed (median
+    ~200 words, mean ~450), so 3.9 chunks per topic is correct, not inflation.
+    This raises the embedding workload for task 7 to 3,935 rows.
 - [ ] **7. Embeddings and vector index** — query returns relevant chunks.
+  - [x] 7a. Embedding and search module in `src/salud_rag/retrieval/` (stdlib
+    only, no numpy): `format_passage` / `format_query` apply the mandatory
+    `passage: ` and `query: ` prefixes (and collapse whitespace), `normalize_vector`
+    L2-normalizes, and `search` ranks chunks by cosine similarity with stable
+    tie ordering. `index_from_rows` builds an index from embedding-table rows.
+    Evidence: test-first (76 passed, ruff clean); ranking verified against the
+    analytic cosine of known angles, not just trivial vectors; 3,935 x 384
+    exhaustive search measured at 164 ms.
+  - [ ] 7b. Notebook `notebooks/04_embed_chunks.py` encodes the 3,935 chunks with
+    `intfloat/multilingual-e5-small` in batches of 128 and writes
+    `workspace.salud_rag.medlineplus_chunk_embeddings` (L2-normalized vectors,
+    model and dimensions per row), validating before overwrite: right
+    dimensions, no zero vectors, norms within 1e-3 of 1.0. The notebook is
+    written but has not run.
+  - [ ] 7c. Run the notebook in Databricks (Andres) and record row counts, then
+    confirm a query returns relevant chunks.
 - [ ] **8. Minimal RAG pipeline** — retrieve, generate with citation; 10 test
   questions answered and reviewed by hand.
 
@@ -140,6 +185,9 @@ from 2026-10-01.
 | 5a | `e1d34c8` (`feat/medlineplus-parse`) | Parser; reviewed in `review-6e7d2d39ddf819be` with 5b |
 | 5b | `30deddb` (`feat/medlineplus-parse`) | Delta notebook; same review |
 | 5a–5b fix | `b3a3a75` (`feat/medlineplus-parse`) | Review warnings fixed; 31 passed, ruff clean, notebook compiles (not run in Spark yet); RDD review `review-7be8345a16320dfe` approved (reliability lens), 2 non-blocking findings below |
+| 6a | uncommitted | Chunker `src/salud_rag/ingest/chunking.py`; 51 passed, ruff and format clean |
+| 6b | `beae952` (`feat/medlineplus-chunk`) | Notebook 03; logic verified before the Spark run |
+| 6c | `beae952` (`feat/medlineplus-chunk`) | Serverless run: 3,935 chunks from 1,013 Spanish topics (122 single-chunk topics, max 12); validation passed. Delta history: version 0 `CREATE OR REPLACE TABLE AS SELECT`, version 1 `SET TBLPROPERTIES` (table comment). Commit is 515 authored lines, above the ~400-line slice. |
 
 ## Follow-ups
 
@@ -162,8 +210,29 @@ Non-blocking findings from the 4b fix + 4c review (reliability lens):
 - `Path.replace` on `/Volumes` may not be atomic (object storage). It works
   (4d run succeeded); atomicity under interruption remains unverified.
 
-Task 5 notes:
+Task 7 notes:
 
+- **Delivery shape:** the branch is split into two chained PRs. PR 1 covers
+  tasks 6a-6c (chunker, notebook 03, docs) through commit `62b81b6`: 526 authored
+  lines. PR 2 covers tasks 7a-7b (retrieval module, notebook 04, docs) from
+  `62b81b6` to `3a1913e`: 657 authored lines, based on PR 1. The two changes
+  touch no shared files, so the split is clean.
+- Search is a dependency-free exhaustive cosine scan in
+  `src/salud_rag/retrieval/search.py`; 3,935 chunks of 384 dimensions rank in
+  about 164 ms. This is deliberate: moving to a vector database is only worth
+  it if the corpus grows by orders of magnitude.
+- Notebook 04 assumes `sentence-transformers` runs on the cluster. Task 1 only
+  recorded that embeddings returned shape `(1, 384)`, not which library served
+  them; if serverless rejects the install, switch the encode call to a Unity
+  Gateway embeddings endpoint and keep the prefix helpers unchanged.
+
+Task 6 notes:
+- The editable install in this virtualenv stopped resolving `salud_rag`: the
+  `.pth` entry is written but this interpreter does not process `.pth` files.
+  Tests resolve the package through `pythonpath = ["src"]` in
+  `[tool.pytest.ini_options]`; ad-hoc scripts need `PYTHONPATH=src`.
+
+Task 5 notes:
 - Topic 5543 (Spanish) keeps a literal `</li>` in `summary_text`: the source
   XML is double-escaped and malformed there. Revisit if it hurts chunking.
 - Review `review-6e7d2d39ddf819be` (5a–5b) warnings fixed before the first
