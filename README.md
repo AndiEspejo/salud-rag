@@ -43,6 +43,18 @@ MedlinePlus-authored summaries are kept (as HTML and plain text); third-party
 site links are dropped. Lineage columns (source URL and file, file date, SHA-256,
 license, attribution, ingestion time) trace every row back to its download.
 
+## Chunking
+
+Run [`notebooks/03_chunk_medlineplus.py`](notebooks/03_chunk_medlineplus.py) to
+split the Spanish summaries into fixed-size overlapping word windows. Strategy
+`v1-fixed-words`: 130 words per chunk with 20 words of overlap, recorded in the
+`chunk_version` column so later strategies can be compared on the same table.
+The result is `workspace.salud_rag.medlineplus_chunks`, one row per chunk, with
+`chunk_id`, `chunk_index`, `word_count`, the topic title and URL for citation,
+and the same lineage columns as the topic table. The notebook validates before
+writing: chunk ids are unique, no chunk is empty or over budget, and the first
+and last summary word of every topic survive chunking.
+
 ## Development
 
 Requires [uv](https://docs.astral.sh/uv/).
@@ -51,5 +63,12 @@ Requires [uv](https://docs.astral.sh/uv/).
 uv sync                                  # install dependencies
 uv run pytest                            # run tests
 uv run ruff check .                      # lint
-uv run uvicorn salud_rag.api:app --reload  # run the API locally
+uv run ruff format --check .             # formatting
+uv run uvicorn --app-dir src salud_rag.api:app --reload  # run the API locally
+PYTHONPATH=src uv run <script>           # ad-hoc scripts importing salud_rag
 ```
+
+`--app-dir src` (and `PYTHONPATH=src` for scripts) is required because the
+virtualenv in this repository does not process `.pth` files, so the editable
+install is not added to `sys.path`. Pytest handles this through
+`pythonpath = ["src"]` in `pyproject.toml`.

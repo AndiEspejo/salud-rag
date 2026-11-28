@@ -96,7 +96,23 @@ from 2026-10-01.
     stored-count assertion all passed; the table preview showed Spanish rows
     with MedlinePlus URLs. `DESCRIBE HISTORY` reported latest Delta version 3
     (each run commits the overwrite and the table comment as separate versions).
-- [ ] **6. Chunking v1 (fixed size)** — versioned chunk table in Delta.
+- [x] **6. Chunking v1 (fixed size)** — versioned chunk table in Delta.
+  Strategy `v1-fixed-words`: 130-word windows with 20 words of overlap over the
+  parser's `summary_text`, Spanish topics only (the retrieval language). Every
+  chunk carries its topic metadata, topic-level lineage, license, and
+  attribution, plus `chunk_version` and `chunk_id` (deterministic SHA-256 of
+  version, topic, and index).
+  - [x] 6a. Chunker in `src/salud_rag/ingest/chunking.py` (stdlib only):
+    `chunk_text` splits on whitespace after collapsing blanks, `chunk_topic`
+    accepts either the parser's `Topic` dataclass or a Delta row mapping.
+    Evidence: test-first (51 passed, ruff clean); real fixture output
+    2238 -> 1 chunk (88 words), 1882 -> 2 chunks (130 + 43).
+  - [ ] 6b. Notebook `notebooks/03_chunk_medlineplus.py` writes
+    `workspace.salud_rag.medlineplus_chunks` with pre-write validation (unique
+    chunk ids, no empty text, word budget respected, first and last summary
+    word preserved per topic) and a table comment. Logic verified against real
+    parsed topics outside Spark; the Spark run is pending.
+  - [ ] 6c. Run the notebook in Databricks (Andres) and record row counts.
 - [ ] **7. Embeddings and vector index** — query returns relevant chunks.
 - [ ] **8. Minimal RAG pipeline** — retrieve, generate with citation; 10 test
   questions answered and reviewed by hand.
@@ -140,6 +156,8 @@ from 2026-10-01.
 | 5a | `e1d34c8` (`feat/medlineplus-parse`) | Parser; reviewed in `review-6e7d2d39ddf819be` with 5b |
 | 5b | `30deddb` (`feat/medlineplus-parse`) | Delta notebook; same review |
 | 5a–5b fix | `b3a3a75` (`feat/medlineplus-parse`) | Review warnings fixed; 31 passed, ruff clean, notebook compiles (not run in Spark yet); RDD review `review-7be8345a16320dfe` approved (reliability lens), 2 non-blocking findings below |
+| 6a | uncommitted | Chunker `src/salud_rag/ingest/chunking.py`; 51 passed, ruff and format clean |
+| 6b | uncommitted | Notebook 03; logic verified on real parsed topics, Spark run pending |
 
 ## Follow-ups
 
@@ -162,8 +180,14 @@ Non-blocking findings from the 4b fix + 4c review (reliability lens):
 - `Path.replace` on `/Volumes` may not be atomic (object storage). It works
   (4d run succeeded); atomicity under interruption remains unverified.
 
-Task 5 notes:
+Task 6 notes:
 
+- The editable install in this virtualenv stopped resolving `salud_rag`: the
+  `.pth` entry is written but this interpreter does not process `.pth` files.
+  Tests resolve the package through `pythonpath = ["src"]` in
+  `[tool.pytest.ini_options]`; ad-hoc scripts need `PYTHONPATH=src`.
+
+Task 5 notes:
 - Topic 5543 (Spanish) keeps a literal `</li>` in `summary_text`: the source
   XML is double-escaped and malformed there. Revisit if it hurts chunking.
 - Review `review-6e7d2d39ddf819be` (5a–5b) warnings fixed before the first

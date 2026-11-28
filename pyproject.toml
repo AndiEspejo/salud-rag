@@ -26,6 +26,9 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Resolve the package from the source tree so tests do not depend on the editable
+# install being current in the virtualenv.
+pythonpath = ["src"]
 
 [tool.ruff]
 line-length = 100
