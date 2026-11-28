@@ -212,6 +212,11 @@ Non-blocking findings from the 4b fix + 4c review (reliability lens):
 
 Task 7 notes:
 
+- **Delivery shape:** the branch is split into two chained PRs. PR 1 covers
+  tasks 6a-6c (chunker, notebook 03, docs) through commit `62b81b6`: 526 authored
+  lines. PR 2 covers tasks 7a-7b (retrieval module, notebook 04, docs) from
+  `62b81b6` to `3a1913e`: 657 authored lines, based on PR 1. The two changes
+  touch no shared files, so the split is clean.
 - Search is a dependency-free exhaustive cosine scan in
   `src/salud_rag/retrieval/search.py`; 3,935 chunks of 384 dimensions rank in
   about 164 ms. This is deliberate: moving to a vector database is only worth
