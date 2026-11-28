@@ -18,19 +18,21 @@
 
 # COMMAND ----------
 
+# MAGIC %pip install --quiet "sentence-transformers>=3.0"
+
+# COMMAND ----------
+
+# `restartPython` wipes every Python variable, so configuration and imports must
+# come *after* this cell or they will be undefined further down.
+dbutils.library.restartPython()  # noqa: F821  (Databricks runtime global)
+
+# COMMAND ----------
+
 CATALOG = "workspace"
 SCHEMA = "salud_rag"
 CHUNKS_TABLE = f"{CATALOG}.{SCHEMA}.medlineplus_chunks"
 TABLE = f"{CATALOG}.{SCHEMA}.medlineplus_chunk_embeddings"
 BATCH_SIZE = 128
-
-# COMMAND ----------
-
-# MAGIC %pip install --quiet "sentence-transformers>=3.0"
-
-# COMMAND ----------
-
-dbutils.library.restartPython()  # noqa: F821  (Databricks runtime global)
 
 # COMMAND ----------
 
