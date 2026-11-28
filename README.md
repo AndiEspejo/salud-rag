@@ -55,6 +55,31 @@ and the same lineage columns as the topic table. The notebook validates before
 writing: chunk ids are unique, no chunk is empty or over budget, and the first
 and last summary word of every topic survive chunking.
 
+## Embeddings and retrieval
+
+Run [`notebooks/04_embed_chunks.py`](notebooks/04_embed_chunks.py) to encode the
+chunks with `intfloat/multilingual-e5-small` (384 dimensions) in batches and
+write `workspace.salud_rag.medlineplus_chunk_embeddings`. Vectors are stored
+L2-normalized, so ranking is a dot product.
+
+Search lives in `src/salud_rag/retrieval/` and needs no vector database: an
+exhaustive cosine scan ranks the full corpus in about 160 ms.
+
+```python
+from salud_rag.retrieval.embeddings import format_query
+from salud_rag.retrieval.search import index_from_rows, search
+
+# `rows` are embedding-table rows; `model` is the sentence-transformers model.
+query_vector = model.encode(format_query("¿Qué es la migraña?"), normalize_embeddings=True)
+results = search(query_vector, index_from_rows(rows), top_k=5)
+for hit in results:
+    print(hit.score, hit.title, hit.url)
+```
+
+The `passage: ` and `query: ` prefixes are applied by
+`salud_rag.retrieval.embeddings` so indexing and querying can never disagree;
+using the same prefix for both silently degrades retrieval.
+
 ## Development
 
 Requires [uv](https://docs.astral.sh/uv/).

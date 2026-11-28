@@ -127,6 +127,22 @@ from 2026-10-01.
     ~200 words, mean ~450), so 3.9 chunks per topic is correct, not inflation.
     This raises the embedding workload for task 7 to 3,935 rows.
 - [ ] **7. Embeddings and vector index** — query returns relevant chunks.
+  - [x] 7a. Embedding and search module in `src/salud_rag/retrieval/` (stdlib
+    only, no numpy): `format_passage` / `format_query` apply the mandatory
+    `passage: ` and `query: ` prefixes (and collapse whitespace), `normalize_vector`
+    L2-normalizes, and `search` ranks chunks by cosine similarity with stable
+    tie ordering. `index_from_rows` builds an index from embedding-table rows.
+    Evidence: test-first (76 passed, ruff clean); ranking verified against the
+    analytic cosine of known angles, not just trivial vectors; 3,935 x 384
+    exhaustive search measured at 164 ms.
+  - [ ] 7b. Notebook `notebooks/04_embed_chunks.py` encodes the 3,935 chunks with
+    `intfloat/multilingual-e5-small` in batches of 128 and writes
+    `workspace.salud_rag.medlineplus_chunk_embeddings` (L2-normalized vectors,
+    model and dimensions per row), validating before overwrite: right
+    dimensions, no zero vectors, norms within 1e-3 of 1.0. The notebook is
+    written but has not run.
+  - [ ] 7c. Run the notebook in Databricks (Andres) and record row counts, then
+    confirm a query returns relevant chunks.
 - [ ] **8. Minimal RAG pipeline** — retrieve, generate with citation; 10 test
   questions answered and reviewed by hand.
 
@@ -194,8 +210,18 @@ Non-blocking findings from the 4b fix + 4c review (reliability lens):
 - `Path.replace` on `/Volumes` may not be atomic (object storage). It works
   (4d run succeeded); atomicity under interruption remains unverified.
 
-Task 6 notes:
+Task 7 notes:
 
+- Search is a dependency-free exhaustive cosine scan in
+  `src/salud_rag/retrieval/search.py`; 3,935 chunks of 384 dimensions rank in
+  about 164 ms. This is deliberate: moving to a vector database is only worth
+  it if the corpus grows by orders of magnitude.
+- Notebook 04 assumes `sentence-transformers` runs on the cluster. Task 1 only
+  recorded that embeddings returned shape `(1, 384)`, not which library served
+  them; if serverless rejects the install, switch the encode call to a Unity
+  Gateway embeddings endpoint and keep the prefix helpers unchanged.
+
+Task 6 notes:
 - The editable install in this virtualenv stopped resolving `salud_rag`: the
   `.pth` entry is written but this interpreter does not process `.pth` files.
   Tests resolve the package through `pythonpath = ["src"]` in
