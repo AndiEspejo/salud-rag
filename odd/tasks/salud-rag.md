@@ -119,7 +119,9 @@ from 2026-10-01.
     text, no chunk over the 130-word budget, first and last summary word
     preserved per topic). The counts are consistent with the chunker: 12 chunks
     implies at most 1,340 words, matching the 8,201-character maximum summary
-    recorded in task 5.
+    recorded in task 5. Delta history shows version 0
+    (`CREATE OR REPLACE TABLE AS SELECT`) and version 1 (`SET TBLPROPERTIES`),
+    which carries the table comment.
     **Correction to an earlier estimate:** the plan expected roughly 1,200-1,500
     chunks, assuming ~200-word summaries. The real corpus is long-tailed (median
     ~200 words, mean ~450), so 3.9 chunks per topic is correct, not inflation.
@@ -169,7 +171,7 @@ from 2026-10-01.
 | 5a–5b fix | `b3a3a75` (`feat/medlineplus-parse`) | Review warnings fixed; 31 passed, ruff clean, notebook compiles (not run in Spark yet); RDD review `review-7be8345a16320dfe` approved (reliability lens), 2 non-blocking findings below |
 | 6a | uncommitted | Chunker `src/salud_rag/ingest/chunking.py`; 51 passed, ruff and format clean |
 | 6b | `beae952` (`feat/medlineplus-chunk`) | Notebook 03; logic verified before the Spark run |
-| 6c | `beae952` (`feat/medlineplus-chunk`) | Serverless run: 3,935 chunks from 1,013 Spanish topics (122 single-chunk topics, max 12); validation passed. `DESCRIBE HISTORY` not yet captured. Commit is 515 authored lines, above the ~400-line slice. |
+| 6c | `beae952` (`feat/medlineplus-chunk`) | Serverless run: 3,935 chunks from 1,013 Spanish topics (122 single-chunk topics, max 12); validation passed. Delta history: version 0 `CREATE OR REPLACE TABLE AS SELECT`, version 1 `SET TBLPROPERTIES` (table comment). Commit is 515 authored lines, above the ~400-line slice. |
 
 ## Follow-ups
 
